@@ -1,0 +1,33 @@
+# Binary hasil kompilasi & executable
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bin/
+/dist/
+/tmp/
+
+# Output testing & coverage
+*.test
+*.out
+coverage.txt
+
+# Environment & konfigurasi lokal (penting untuk Gin / API)
+.env
+.env.*
+!.env.example
+
+# Vendor (hapus baris ini jika Anda sengaja meng-commit folder vendor)
+/vendor/
+
+# IDE & Text Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# File sistem operasi
+.DS_Store
+Thumbs.db
