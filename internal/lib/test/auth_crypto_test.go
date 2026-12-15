@@ -1,4 +1,4 @@
-package service_test
+package lib_test
 
 import (
 	"sync"
@@ -8,13 +8,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 
-	"plain/api/internal/service"
+	"plain/api/internal/lib"
 )
 
 const testJWTSecret = "test-jwt-secret-key-at-least-32-bytes"
 
 func TestArgon2Hasher_HashAndVerify(t *testing.T) {
-	hasher := service.NewArgon2Hasher()
+	hasher := lib.NewArgon2Hasher()
 	password := "katasandi-aman-123"
 
 	hash1, err := hasher.Hash(password)
@@ -39,7 +39,7 @@ func TestArgon2Hasher_HashAndVerify(t *testing.T) {
 }
 
 func TestArgon2Hasher_InvalidInputs(t *testing.T) {
-	hasher := service.NewArgon2Hasher()
+	hasher := lib.NewArgon2Hasher()
 
 	_, err := hasher.Hash("")
 	require.Error(t, err)
@@ -75,7 +75,7 @@ func TestTokenManager_AccessTokenLifecycle(t *testing.T) {
 		now = now.Add(d)
 	}
 
-	mgr := service.NewTokenManagerWithClock(testJWTSecret, clock)
+	mgr := lib.NewTokenManagerWithClock(testJWTSecret, clock)
 	userID := "11111111-1111-4111-8111-111111111111"
 
 	tokenStr, expiresIn, err := mgr.GenerateAccessToken(userID)
@@ -88,7 +88,7 @@ func TestTokenManager_AccessTokenLifecycle(t *testing.T) {
 	require.Equal(t, userID, gotUserID)
 
 	// Reject token signed with a different secret or algorithm.
-	otherMgr := service.NewTokenManagerWithClock("another-secret-key-at-least-32-bytes", clock)
+	otherMgr := lib.NewTokenManagerWithClock("another-secret-key-at-least-32-bytes", clock)
 	_, err = otherMgr.VerifyAccessToken(tokenStr)
 	require.Error(t, err)
 
@@ -107,11 +107,11 @@ func TestTokenManager_AccessTokenLifecycle(t *testing.T) {
 }
 
 func TestTokenManager_AccessTokenValidationErrors(t *testing.T) {
-	emptySecretMgr := service.NewTokenManager("")
+	emptySecretMgr := lib.NewTokenManager("")
 	_, _, err := emptySecretMgr.GenerateAccessToken("11111111-1111-4111-8111-111111111111")
 	require.Error(t, err)
 
-	mgr := service.NewTokenManager(testJWTSecret)
+	mgr := lib.NewTokenManager(testJWTSecret)
 	_, _, err = mgr.GenerateAccessToken("not-a-uuid")
 	require.Error(t, err)
 
@@ -129,7 +129,7 @@ func TestTokenManager_AccessTokenValidationErrors(t *testing.T) {
 
 func TestTokenManager_RefreshTokenGenerationAndHash(t *testing.T) {
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	mgr := service.NewTokenManagerWithClock(testJWTSecret, func() time.Time { return now })
+	mgr := lib.NewTokenManagerWithClock(testJWTSecret, func() time.Time { return now })
 
 	raw1, hash1, exp1, err := mgr.GenerateRefreshToken()
 	require.NoError(t, err)
@@ -137,7 +137,7 @@ func TestTokenManager_RefreshTokenGenerationAndHash(t *testing.T) {
 	require.NotEqual(t, raw1, hash1)
 	require.Len(t, hash1, 64) // SHA-256 hex digest length
 	require.Equal(t, now.Add(7*24*time.Hour), exp1)
-	require.Equal(t, hash1, service.HashRefreshToken(raw1))
+	require.Equal(t, hash1, lib.HashRefreshToken(raw1))
 
 	raw2, hash2, _, err := mgr.GenerateRefreshToken()
 	require.NoError(t, err)

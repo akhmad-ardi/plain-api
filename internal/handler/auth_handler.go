@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 	"plain/api/internal/service"
 )
@@ -60,7 +61,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
+	lib.SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
 	c.JSON(http.StatusCreated, authSessionResponse{
 		AccessToken: res.AccessToken,
 		ExpiresIn:   res.ExpiresIn,
@@ -82,7 +83,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
+	lib.SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
 	c.JSON(http.StatusOK, authSessionResponse{
 		AccessToken: res.AccessToken,
 		ExpiresIn:   res.ExpiresIn,
@@ -92,7 +93,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 // Refresh handles POST /api/v1/auth/refresh.
 func (h *AuthHandler) Refresh(c *gin.Context) {
-	rawToken, err := c.Cookie(RefreshCookieName)
+	rawToken, err := c.Cookie(lib.RefreshCookieName)
 	if err != nil {
 		rawToken = ""
 	}
@@ -103,7 +104,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
+	lib.SetRefreshCookie(c.Writer, res.RefreshToken, h.cookieSecure)
 	c.JSON(http.StatusOK, authSessionResponse{
 		AccessToken: res.AccessToken,
 		ExpiresIn:   res.ExpiresIn,
@@ -113,7 +114,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 // Logout handles POST /api/v1/auth/logout.
 func (h *AuthHandler) Logout(c *gin.Context) {
-	rawToken, err := c.Cookie(RefreshCookieName)
+	rawToken, err := c.Cookie(lib.RefreshCookieName)
 	if err != nil {
 		rawToken = ""
 	}
@@ -123,6 +124,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 
-	ClearRefreshCookie(c.Writer, h.cookieSecure)
+	lib.ClearRefreshCookie(c.Writer, h.cookieSecure)
 	c.Status(http.StatusNoContent)
 }

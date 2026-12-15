@@ -1,4 +1,4 @@
-package service
+package lib
 
 import (
 	"math"
@@ -12,7 +12,8 @@ const (
 	PositionStep = 1024.0
 	// PositionEpsilon triggers full-column rebalancing when two cards grow closer than 1e-6.
 	PositionEpsilon = 0.000001
-	invalidMoveMsg  = "Posisi tujuan tidak valid"
+	// InvalidMoveMessage is returned when target neighbor IDs are missing or out of order.
+	InvalidMoveMessage = "Posisi tujuan tidak valid"
 )
 
 // CalculateMovePosition computes the fractional position for movingTaskID inside the destination column
@@ -63,7 +64,7 @@ func resolveNeighborIndices(others []model.Task, afterID, beforeID *string) (int
 			return t.ID == *afterID
 		})
 		if afterIdx == -1 {
-			return -1, -1, model.NewValidationError(invalidMoveMsg)
+			return -1, -1, model.NewValidationError(InvalidMoveMessage)
 		}
 	}
 
@@ -72,12 +73,12 @@ func resolveNeighborIndices(others []model.Task, afterID, beforeID *string) (int
 			return t.ID == *beforeID
 		})
 		if beforeIdx == -1 {
-			return -1, -1, model.NewValidationError(invalidMoveMsg)
+			return -1, -1, model.NewValidationError(InvalidMoveMessage)
 		}
 	}
 
 	if afterID != nil && beforeID != nil && afterIdx >= beforeIdx {
-		return -1, -1, model.NewValidationError(invalidMoveMsg)
+		return -1, -1, model.NewValidationError(InvalidMoveMessage)
 	}
 
 	return afterIdx, beforeIdx, nil

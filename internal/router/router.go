@@ -9,6 +9,7 @@ import (
 
 	"plain/api/internal/config"
 	"plain/api/internal/handler"
+	"plain/api/internal/lib"
 	"plain/api/internal/middleware"
 	"plain/api/internal/repository"
 	"plain/api/internal/service"
@@ -32,8 +33,8 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	userRepo := repository.NewUserRepository(pool)
 	projectRepo := repository.NewProjectRepository(pool)
 	taskRepo := repository.NewTaskRepository(pool)
-	hasher := service.NewArgon2Hasher()
-	tokenManager := service.NewTokenManager(cfg.JWTSecret)
+	hasher := lib.NewArgon2Hasher()
+	tokenManager := lib.NewTokenManager(cfg.JWTSecret)
 	authService := service.NewAuthService(userRepo, hasher, tokenManager)
 	projectService := service.NewProjectService(projectRepo)
 	taskService := service.NewTaskService(taskRepo)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -238,7 +239,7 @@ func (s *TaskService) Move(
 		return MoveTaskResult{}, err
 	}
 	if afterID != nil && beforeID != nil && *afterID == *beforeID {
-		return MoveTaskResult{}, model.NewValidationError(invalidMoveMsg)
+		return MoveTaskResult{}, model.NewValidationError(lib.InvalidMoveMessage)
 	}
 
 	task, rebalanced, err := s.repo.MoveTask(
@@ -247,7 +248,7 @@ func (s *TaskService) Move(
 		ownerID,
 		input.Status,
 		func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error) {
-			return CalculateMovePosition(columnTasks, moving.ID, afterID, beforeID)
+			return lib.CalculateMovePosition(columnTasks, moving.ID, afterID, beforeID)
 		},
 	)
 	if err != nil {
@@ -272,11 +273,11 @@ func parseNeighborUUID(raw *string, movingTaskID string) (*string, error) {
 	}
 	parsed, err := uuid.Parse(strings.TrimSpace(*raw))
 	if err != nil {
-		return nil, model.NewValidationError(invalidMoveMsg)
+		return nil, model.NewValidationError(lib.InvalidMoveMessage)
 	}
 	val := parsed.String()
 	if val == movingTaskID {
-		return nil, model.NewValidationError(invalidMoveMsg)
+		return nil, model.NewValidationError(lib.InvalidMoveMessage)
 	}
 	return &val, nil
 }

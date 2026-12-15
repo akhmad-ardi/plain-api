@@ -6,9 +6,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -35,7 +34,7 @@ func UserIDFromContext(ctx context.Context) (string, bool) {
 
 // JWTAuth validates the HS256 Bearer access token and injects the authenticated user ID into the request context.
 func JWTAuth(jwtSecret string) gin.HandlerFunc {
-	secretBytes := []byte(jwtSecret)
+	tokens := lib.NewTokenManager(jwtSecret)
 
 	return func(c *gin.Context) {
 		tokenString, ok := extractBearerToken(c.GetHeader("Authorization"))
@@ -44,27 +43,13 @@ func JWTAuth(jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
-		claims := &jwt.RegisteredClaims{}
-		token, err := jwt.ParseWithClaims(
-			tokenString,
-			claims,
-			func(*jwt.Token) (any, error) {
-				return secretBytes, nil
-			},
-			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		)
-		if err != nil || token == nil || !token.Valid {
-			abortUnauthorized(c)
-			return
-		}
-
-		subjectUUID, err := uuid.Parse(claims.Subject)
+		userID, err := tokens.VerifyAccessToken(tokenString)
 		if err != nil {
 			abortUnauthorized(c)
 			return
 		}
 
-		c.Request = c.Request.WithContext(WithUserID(c.Request.Context(), subjectUUID.String()))
+		c.Request = c.Request.WithContext(WithUserID(c.Request.Context(), userID))
 		c.Next()
 	}
 }

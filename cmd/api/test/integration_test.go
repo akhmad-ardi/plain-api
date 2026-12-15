@@ -21,7 +21,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"plain/api/internal/config"
-	"plain/api/internal/handler"
+	"plain/api/internal/lib"
 	"plain/api/internal/middleware"
 	"plain/api/internal/model"
 	"plain/api/internal/router"
@@ -133,11 +133,11 @@ func doJSONRequest(
 func findRefreshCookie(t *testing.T, resp *http.Response) *http.Cookie {
 	t.Helper()
 	for _, c := range resp.Cookies() {
-		if c.Name == handler.RefreshCookieName {
+		if c.Name == lib.RefreshCookieName {
 			return c
 		}
 	}
-	t.Fatalf("missing %s cookie", handler.RefreshCookieName)
+	t.Fatalf("missing %s cookie", lib.RefreshCookieName)
 	return nil
 }
 

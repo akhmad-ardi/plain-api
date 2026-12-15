@@ -10,9 +10,12 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 	"plain/api/internal/service"
 )
+
+const testJWTSecret = "test-jwt-secret-key-at-least-32-bytes"
 
 type mockAuthRepo struct {
 	mock.Mock
@@ -72,8 +75,8 @@ func (s stubHasher) Verify(string, string) (bool, error) {
 	return s.ok, s.err
 }
 
-func newTestAuthService(repo *mockAuthRepo, hasher service.PasswordHasher, now time.Time) *service.AuthService {
-	tokens := service.NewTokenManagerWithClock(testJWTSecret, func() time.Time { return now })
+func newTestAuthService(repo *mockAuthRepo, hasher lib.PasswordHasher, now time.Time) *service.AuthService {
+	tokens := lib.NewTokenManagerWithClock(testJWTSecret, func() time.Time { return now })
 	return service.NewAuthService(repo, hasher, tokens)
 }
 
@@ -218,7 +221,7 @@ func TestAuthService_RefreshAndLogout(t *testing.T) {
 		svc := newTestAuthService(repo, stubHasher{}, now)
 
 		oldRaw := "raw-refresh-token"
-		oldHash := service.HashRefreshToken(oldRaw)
+		oldHash := lib.HashRefreshToken(oldRaw)
 		repo.On(
 			"RotateRefreshToken",
 			mock.Anything,
@@ -259,7 +262,7 @@ func TestAuthService_RefreshAndLogout(t *testing.T) {
 		require.NoError(t, svc.Logout(context.Background(), ""))
 
 		raw := "active-token"
-		repo.On("RevokeRefreshToken", mock.Anything, service.HashRefreshToken(raw)).Return(nil).Once()
+		repo.On("RevokeRefreshToken", mock.Anything, lib.HashRefreshToken(raw)).Return(nil).Once()
 		require.NoError(t, svc.Logout(context.Background(), raw))
 		repo.AssertExpectations(t)
 	})

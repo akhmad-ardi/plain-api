@@ -1,4 +1,4 @@
-package service
+package lib
 
 import (
 	"crypto/rand"
@@ -43,6 +43,11 @@ func NewTokenManagerWithClock(jwtSecret string, now func() time.Time) *TokenMana
 		jwtSecret: []byte(jwtSecret),
 		now:       now,
 	}
+}
+
+// Now returns the current time from the token manager's configured clock.
+func (m *TokenManager) Now() time.Time {
+	return m.now()
 }
 
 // GenerateAccessToken signs an HS256 JWT access token valid for 15 minutes.
