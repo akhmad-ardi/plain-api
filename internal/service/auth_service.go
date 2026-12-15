@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -45,12 +46,12 @@ type AuthResult struct {
 // AuthService implements registration, login, refresh token rotation, and logout rules.
 type AuthService struct {
 	repo   AuthRepository
-	hasher PasswordHasher
-	tokens *TokenManager
+	hasher lib.PasswordHasher
+	tokens *lib.TokenManager
 }
 
 // NewAuthService constructs an AuthService with its repository, password hasher, and token manager.
-func NewAuthService(repo AuthRepository, hasher PasswordHasher, tokens *TokenManager) *AuthService {
+func NewAuthService(repo AuthRepository, hasher lib.PasswordHasher, tokens *lib.TokenManager) *AuthService {
 	return &AuthService{
 		repo:   repo,
 		hasher: hasher,
@@ -152,13 +153,13 @@ func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (Auth
 		return AuthResult{}, model.NewUnauthorizedError("Sesi telah berakhir. Silakan masuk kembali.")
 	}
 
-	oldHash := HashRefreshToken(rawRefreshToken)
+	oldHash := lib.HashRefreshToken(rawRefreshToken)
 	newRawRefresh, newRefreshHash, newRefreshExp, err := s.tokens.GenerateRefreshToken()
 	if err != nil {
 		return AuthResult{}, model.NewInternalError("Gagal memperbarui sesi. Coba lagi.", err)
 	}
 
-	user, err := s.repo.RotateRefreshToken(ctx, oldHash, newRefreshHash, newRefreshExp, s.tokens.now().UTC())
+	user, err := s.repo.RotateRefreshToken(ctx, oldHash, newRefreshHash, newRefreshExp, s.tokens.Now().UTC())
 	if err != nil {
 		if errors.Is(err, model.ErrUnauthorized) {
 			return AuthResult{}, model.NewUnauthorizedError("Sesi telah berakhir. Silakan masuk kembali.")
@@ -185,7 +186,7 @@ func (s *AuthService) Logout(ctx context.Context, rawRefreshToken string) error 
 		return nil
 	}
 
-	tokenHash := HashRefreshToken(rawRefreshToken)
+	tokenHash := lib.HashRefreshToken(rawRefreshToken)
 	if err := s.repo.RevokeRefreshToken(ctx, tokenHash); err != nil {
 		return model.NewInternalError("Gagal keluar dari sesi. Coba lagi.", err)
 	}

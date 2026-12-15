@@ -8,10 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
-
-const taskPositionStep = 1024.0
 
 // TaskRepository persists Kanban tasks in PostgreSQL with strict project ownership checks.
 type TaskRepository struct {
@@ -115,7 +114,7 @@ func (r *TaskRepository) Create(
 		 WHERE project_id = $1 AND status = $2::task_status`,
 		projectID,
 		string(status),
-		taskPositionStep,
+		lib.PositionStep,
 	).Scan(&nextPos)
 	if err != nil {
 		return model.Task{}, fmt.Errorf("compute next task position: %w", err)

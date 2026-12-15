@@ -15,9 +15,9 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"plain/api/internal/config"
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 	"plain/api/internal/repository"
-	"plain/api/internal/service"
 )
 
 func setupPostgresPool(t *testing.T) *pgxpool.Pool {
@@ -77,7 +77,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	t.Run("UserRepository register, conflict, refresh rotation, reuse detection, logout", func(t *testing.T) {
-		tokenHash1 := service.HashRefreshToken("raw-token-1")
+		tokenHash1 := lib.HashRefreshToken("raw-token-1")
 		u, err := userRepo.CreateUserWithRefreshToken(
 			ctx,
 			"repo-user@plain.app",
@@ -94,7 +94,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			ctx,
 			"repo-user@plain.app",
 			"$argon2id$hash2",
-			service.HashRefreshToken("raw-token-dup"),
+			lib.HashRefreshToken("raw-token-dup"),
 			now.Add(7*24*time.Hour),
 		)
 		require.ErrorIs(t, err, model.ErrConflict)
@@ -107,7 +107,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 		require.ErrorIs(t, err, model.ErrNotFound)
 
 		// Rotate token 1 -> token 2.
-		tokenHash2 := service.HashRefreshToken("raw-token-2")
+		tokenHash2 := lib.HashRefreshToken("raw-token-2")
 		rotatedUser, err := userRepo.RotateRefreshToken(
 			ctx,
 			tokenHash1,
@@ -122,7 +122,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 		_, err = userRepo.RotateRefreshToken(
 			ctx,
 			tokenHash1,
-			service.HashRefreshToken("raw-token-3"),
+			lib.HashRefreshToken("raw-token-3"),
 			now.Add(7*24*time.Hour),
 			now.Add(2*time.Minute),
 		)
@@ -131,14 +131,14 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 		_, err = userRepo.RotateRefreshToken(
 			ctx,
 			tokenHash2,
-			service.HashRefreshToken("raw-token-4"),
+			lib.HashRefreshToken("raw-token-4"),
 			now.Add(7*24*time.Hour),
 			now.Add(3*time.Minute),
 		)
 		require.ErrorIs(t, err, model.ErrUnauthorized)
 
 		// Create new token on login and revoke idempotently on logout.
-		loginHash := service.HashRefreshToken("login-token")
+		loginHash := lib.HashRefreshToken("login-token")
 		require.NoError(t, userRepo.CreateRefreshToken(ctx, u.ID, loginHash, now.Add(7*24*time.Hour)))
 		require.NoError(t, userRepo.RevokeRefreshToken(ctx, loginHash))
 		require.NoError(t, userRepo.RevokeRefreshToken(ctx, loginHash))
@@ -149,7 +149,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			ctx,
 			"owner-a@plain.app",
 			"$argon2id$hash",
-			service.HashRefreshToken("owner-a-tok"),
+			lib.HashRefreshToken("owner-a-tok"),
 			now.Add(7*24*time.Hour),
 		)
 		require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			ctx,
 			"owner-b@plain.app",
 			"$argon2id$hash",
-			service.HashRefreshToken("owner-b-tok"),
+			lib.HashRefreshToken("owner-b-tok"),
 			now.Add(7*24*time.Hour),
 		)
 		require.NoError(t, err)
@@ -201,7 +201,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			ctx,
 			"task-owner@plain.app",
 			"$argon2id$hash",
-			service.HashRefreshToken("task-owner-tok"),
+			lib.HashRefreshToken("task-owner-tok"),
 			now.Add(7*24*time.Hour),
 		)
 		require.NoError(t, err)
@@ -236,7 +236,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			owner.ID,
 			model.TaskStatusTodo,
 			func(moving model.Task, col []model.Task) (model.MovePlan, error) {
-				return service.CalculateMovePosition(col, moving.ID, &t1.ID, &t2.ID)
+				return lib.CalculateMovePosition(col, moving.ID, &t1.ID, &t2.ID)
 			},
 		)
 		require.NoError(t, err)
@@ -260,7 +260,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 				owner.ID,
 				model.TaskStatusTodo,
 				func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error) {
-					return service.CalculateMovePosition(columnTasks, moving.ID, &afterID, &beforeID)
+					return lib.CalculateMovePosition(columnTasks, moving.ID, &afterID, &beforeID)
 				},
 			)
 			require.NoError(t, moveErr)
@@ -285,7 +285,7 @@ func TestRepository_IntegrationWithPostgres(t *testing.T) {
 			owner.ID,
 			model.TaskStatusDoing,
 			func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error) {
-				return service.CalculateMovePosition(columnTasks, moving.ID, nil, nil)
+				return lib.CalculateMovePosition(columnTasks, moving.ID, nil, nil)
 			},
 		)
 		require.NoError(t, err)

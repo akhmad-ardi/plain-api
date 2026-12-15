@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"plain/api/internal/handler"
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 	"plain/api/internal/service"
 )
@@ -171,7 +172,7 @@ func TestAuthHandler_LoginRefreshLogout(t *testing.T) {
 
 		r := setupAuthRouter(svc, true)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", nil)
-		req.AddCookie(&http.Cookie{Name: handler.RefreshCookieName, Value: "old-cookie-token"})
+		req.AddCookie(&http.Cookie{Name: lib.RefreshCookieName, Value: "old-cookie-token"})
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)
 
@@ -200,7 +201,7 @@ func TestAuthHandler_LoginRefreshLogout(t *testing.T) {
 
 		r := setupAuthRouter(svc, true)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
-		req.AddCookie(&http.Cookie{Name: handler.RefreshCookieName, Value: "old-cookie-token"})
+		req.AddCookie(&http.Cookie{Name: lib.RefreshCookieName, Value: "old-cookie-token"})
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)
 

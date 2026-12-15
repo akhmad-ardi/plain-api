@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -18,7 +19,7 @@ func Recovery(logger *slog.Logger) gin.HandlerFunc {
 					logger.ErrorContext(
 						c.Request.Context(),
 						"panic recovered",
-						slog.String("request_id", RequestIDFromContext(c.Request.Context())),
+						slog.String("request_id", lib.RequestIDFromContext(c.Request.Context())),
 						slog.Any("panic", rec),
 					)
 				}

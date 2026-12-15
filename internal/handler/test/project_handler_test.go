@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"plain/api/internal/handler"
-	"plain/api/internal/middleware"
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -52,7 +52,7 @@ func setupProjectRouter(svc handler.ProjectService, userID string) *gin.Engine {
 	r := gin.New()
 	if userID != "" {
 		r.Use(func(c *gin.Context) {
-			c.Request = c.Request.WithContext(middleware.WithUserID(c.Request.Context(), userID))
+			c.Request = c.Request.WithContext(lib.WithUserID(c.Request.Context(), userID))
 			c.Next()
 		})
 	}

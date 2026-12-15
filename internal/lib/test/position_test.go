@@ -1,4 +1,4 @@
-package service_test
+package lib_test
 
 import (
 	"fmt"
@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
-	"plain/api/internal/service"
 )
 
 func strPtr(s string) *string {
@@ -18,7 +18,7 @@ func strPtr(s string) *string {
 
 func TestCalculateMovePosition_AllCases(t *testing.T) {
 	t.Run("empty column sets 1024", func(t *testing.T) {
-		plan, err := service.CalculateMovePosition(nil, "moving", nil, nil)
+		plan, err := lib.CalculateMovePosition(nil, "moving", nil, nil)
 		require.NoError(t, err)
 		require.False(t, plan.Rebalanced)
 		require.Equal(t, 1024.0, plan.NewPosition)
@@ -29,7 +29,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "a", Position: 1024},
 			{ID: "b", Position: 2048},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", nil, strPtr("a"))
+		plan, err := lib.CalculateMovePosition(col, "moving", nil, strPtr("a"))
 		require.NoError(t, err)
 		require.False(t, plan.Rebalanced)
 		require.Equal(t, 512.0, plan.NewPosition)
@@ -40,7 +40,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "a", Position: 1024},
 			{ID: "b", Position: 2048},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", strPtr("b"), nil)
+		plan, err := lib.CalculateMovePosition(col, "moving", strPtr("b"), nil)
 		require.NoError(t, err)
 		require.False(t, plan.Rebalanced)
 		require.Equal(t, 3072.0, plan.NewPosition)
@@ -51,7 +51,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "a", Position: 1024},
 			{ID: "b", Position: 2048},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", strPtr("a"), strPtr("b"))
+		plan, err := lib.CalculateMovePosition(col, "moving", strPtr("a"), strPtr("b"))
 		require.NoError(t, err)
 		require.False(t, plan.Rebalanced)
 		require.Equal(t, 1536.0, plan.NewPosition)
@@ -63,7 +63,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "b", Position: 100.0 + 0.0000005},
 			{ID: "c", Position: 2048.0},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", strPtr("a"), strPtr("b"))
+		plan, err := lib.CalculateMovePosition(col, "moving", strPtr("a"), strPtr("b"))
 		require.NoError(t, err)
 		require.True(t, plan.Rebalanced)
 		require.Equal(t, 2048.0, plan.NewPosition)
@@ -80,7 +80,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "a", Position: 0.0000015},
 			{ID: "b", Position: 1024},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", nil, strPtr("a"))
+		plan, err := lib.CalculateMovePosition(col, "moving", nil, strPtr("a"))
 		require.NoError(t, err)
 		require.True(t, plan.Rebalanced)
 		require.Equal(t, 1024.0, plan.NewPosition)
@@ -97,13 +97,13 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "b", Position: 2048},
 		}
 
-		_, err := service.CalculateMovePosition(col, "moving", strPtr("missing"), nil)
+		_, err := lib.CalculateMovePosition(col, "moving", strPtr("missing"), nil)
 		require.ErrorIs(t, err, model.ErrValidation)
 
-		_, err = service.CalculateMovePosition(col, "moving", nil, strPtr("missing"))
+		_, err = lib.CalculateMovePosition(col, "moving", nil, strPtr("missing"))
 		require.ErrorIs(t, err, model.ErrValidation)
 
-		_, err = service.CalculateMovePosition(col, "moving", strPtr("b"), strPtr("a"))
+		_, err = lib.CalculateMovePosition(col, "moving", strPtr("b"), strPtr("a"))
 		require.ErrorIs(t, err, model.ErrValidation)
 	})
 
@@ -112,7 +112,7 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "a", Position: 1024},
 			{ID: "b", Position: 2048},
 		}
-		plan, err := service.CalculateMovePosition(col, "moving", nil, nil)
+		plan, err := lib.CalculateMovePosition(col, "moving", nil, nil)
 		require.NoError(t, err)
 		require.False(t, plan.Rebalanced)
 		require.Equal(t, 3072.0, plan.NewPosition)
@@ -125,12 +125,12 @@ func TestCalculateMovePosition_AllCases(t *testing.T) {
 			{ID: "c", Position: 3072},
 		}
 
-		planBeforeB, err := service.CalculateMovePosition(col, "moving", nil, strPtr("b"))
+		planBeforeB, err := lib.CalculateMovePosition(col, "moving", nil, strPtr("b"))
 		require.NoError(t, err)
 		require.False(t, planBeforeB.Rebalanced)
 		require.Equal(t, 1536.0, planBeforeB.NewPosition)
 
-		planAfterA, err := service.CalculateMovePosition(col, "moving", strPtr("a"), nil)
+		planAfterA, err := lib.CalculateMovePosition(col, "moving", strPtr("a"), nil)
 		require.NoError(t, err)
 		require.False(t, planAfterA.Rebalanced)
 		require.Equal(t, 1536.0, planAfterA.NewPosition)
@@ -205,7 +205,7 @@ func TestCalculateMovePosition_Stress1000ConsecutiveBetweenSameNeighbors(t *test
 		afterID := col[0].ID
 		beforeID := col[1].ID
 
-		plan, err := service.CalculateMovePosition(col, movingID, &afterID, &beforeID)
+		plan, err := lib.CalculateMovePosition(col, movingID, &afterID, &beforeID)
 		require.NoError(t, err, fmt.Sprintf("step %d failed", step))
 		if plan.Rebalanced {
 			rebalanceCount++
@@ -231,7 +231,7 @@ func TestCalculateMovePosition_Stress1000ConsecutiveToTop(t *testing.T) {
 		topID := col[0].ID
 		secondID := col[1].ID
 
-		plan, err := service.CalculateMovePosition(col, movingID, nil, &topID)
+		plan, err := lib.CalculateMovePosition(col, movingID, nil, &topID)
 		require.NoError(t, err, fmt.Sprintf("step %d failed", step))
 		if plan.Rebalanced {
 			rebalanceCount++

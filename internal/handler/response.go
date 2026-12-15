@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"plain/api/internal/middleware"
+	"plain/api/internal/lib"
 	"plain/api/internal/model"
 )
 
@@ -16,7 +16,7 @@ func writeError(c *gin.Context, logger *slog.Logger, err error) {
 		logger.ErrorContext(
 			c.Request.Context(),
 			"internal server error",
-			slog.String("request_id", middleware.RequestIDFromContext(c.Request.Context())),
+			slog.String("request_id", lib.RequestIDFromContext(c.Request.Context())),
 			slog.String("error", err.Error()),
 		)
 	}
@@ -24,7 +24,7 @@ func writeError(c *gin.Context, logger *slog.Logger, err error) {
 }
 
 func requireAuthenticatedUserID(c *gin.Context, logger *slog.Logger) (string, bool) {
-	userID, ok := middleware.UserIDFromContext(c.Request.Context())
+	userID, ok := lib.UserIDFromContext(c.Request.Context())
 	if !ok {
 		writeError(c, logger, model.NewUnauthorizedError("Sesi tidak valid. Silakan masuk kembali."))
 		return "", false

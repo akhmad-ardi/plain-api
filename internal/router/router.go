@@ -9,6 +9,7 @@ import (
 
 	"plain/api/internal/config"
 	"plain/api/internal/handler"
+	"plain/api/internal/lib"
 	"plain/api/internal/middleware"
 	"plain/api/internal/repository"
 	"plain/api/internal/service"
@@ -32,8 +33,8 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	userRepo := repository.NewUserRepository(pool)
 	projectRepo := repository.NewProjectRepository(pool)
 	taskRepo := repository.NewTaskRepository(pool)
-	hasher := service.NewArgon2Hasher()
-	tokenManager := service.NewTokenManager(cfg.JWTSecret)
+	hasher := lib.NewArgon2Hasher()
+	tokenManager := lib.NewTokenManager(cfg.JWTSecret)
 	authService := service.NewAuthService(userRepo, hasher, tokenManager)
 	projectService := service.NewProjectService(projectRepo)
 	taskService := service.NewTaskService(taskRepo)
@@ -42,7 +43,7 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	authHandler := handler.NewAuthHandler(authService, logger, cfg.IsProduction())
 	projectHandler := handler.NewProjectHandler(projectService, logger)
 	taskHandler := handler.NewTaskHandler(taskService, logger)
-	loginLimiter := middleware.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
+	loginLimiter := lib.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/healthz", healthHandler.Check)
@@ -50,7 +51,7 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	auth := v1.Group("/auth")
 	{
 		auth.POST("/register", authHandler.Register)
-		auth.POST("/login", loginLimiter.Middleware(), authHandler.Login)
+		auth.POST("/login", middleware.RateLimit(loginLimiter), authHandler.Login)
 		auth.POST("/refresh", authHandler.Refresh)
 		auth.POST("/logout", authHandler.Logout)
 	}

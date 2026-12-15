@@ -1,33 +1,14 @@
 package middleware
 
 import (
-	"context"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"plain/api/internal/lib"
 )
 
 // HeaderRequestID is the HTTP header carrying the correlation request ID.
 const HeaderRequestID = "X-Request-Id"
-
-type requestIDContextKey struct{}
-
-// WithRequestID returns a derived context carrying the given request ID.
-func WithRequestID(ctx context.Context, requestID string) context.Context {
-	return context.WithValue(ctx, requestIDContextKey{}, requestID)
-}
-
-// RequestIDFromContext extracts the request ID stored in ctx, or returns an empty string.
-func RequestIDFromContext(ctx context.Context) string {
-	if ctx == nil {
-		return ""
-	}
-	v, ok := ctx.Value(requestIDContextKey{}).(string)
-	if !ok {
-		return ""
-	}
-	return v
-}
 
 // RequestID ensures every request has a valid UUID v4 correlation ID in both context and response headers.
 func RequestID() gin.HandlerFunc {
@@ -40,7 +21,7 @@ func RequestID() gin.HandlerFunc {
 		}
 
 		c.Header(HeaderRequestID, reqID)
-		c.Request = c.Request.WithContext(WithRequestID(c.Request.Context(), reqID))
+		c.Request = c.Request.WithContext(lib.WithRequestID(c.Request.Context(), reqID))
 		c.Next()
 	}
 }

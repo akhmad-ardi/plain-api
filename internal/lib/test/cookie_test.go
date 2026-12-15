@@ -1,4 +1,4 @@
-package handler_test
+package lib_test
 
 import (
 	"net/http"
@@ -7,18 +7,18 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"plain/api/internal/handler"
+	"plain/api/internal/lib"
 )
 
 func TestSetRefreshCookie(t *testing.T) {
 	t.Run("production sets Secure flag", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		handler.SetRefreshCookie(rec, "raw-refresh-token", true)
+		lib.SetRefreshCookie(rec, "raw-refresh-token", true)
 
 		cookies := rec.Result().Cookies()
 		require.Len(t, cookies, 1)
 		c := cookies[0]
-		require.Equal(t, handler.RefreshCookieName, c.Name)
+		require.Equal(t, lib.RefreshCookieName, c.Name)
 		require.Equal(t, "raw-refresh-token", c.Value)
 		require.Equal(t, "/api/v1/auth", c.Path)
 		require.Equal(t, 604800, c.MaxAge)
@@ -29,7 +29,7 @@ func TestSetRefreshCookie(t *testing.T) {
 
 	t.Run("development allows non-Secure HTTP", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		handler.SetRefreshCookie(rec, "raw-refresh-token", false)
+		lib.SetRefreshCookie(rec, "raw-refresh-token", false)
 
 		cookies := rec.Result().Cookies()
 		require.Len(t, cookies, 1)
@@ -42,7 +42,7 @@ func TestSetRefreshCookie(t *testing.T) {
 
 func TestClearRefreshCookie(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handler.ClearRefreshCookie(rec, true)
+	lib.ClearRefreshCookie(rec, true)
 
 	rawHeader := rec.Header().Get("Set-Cookie")
 	require.Contains(t, rawHeader, "plain_refresh_token=;")
