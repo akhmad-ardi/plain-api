@@ -7,14 +7,16 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 const (
-	defaultPort      = "8080"
-	defaultAppEnv    = "development"
-	minJWTSecretLen  = 32
-	minValidPort     = 1
-	maxValidPort     = 65535
+	defaultPort     = "8080"
+	defaultAppEnv   = "development"
+	minJWTSecretLen = 32
+	minValidPort    = 1
+	maxValidPort    = 65535
 )
 
 // Config holds validated runtime configuration loaded from environment variables.
@@ -26,8 +28,12 @@ type Config struct {
 	AppEnv        string
 }
 
-// Load reads required and optional environment variables and validates their constraints.
-func Load() (Config, error) {
+// Load reads .env files via godotenv into the process environment and validates configuration.
+func Load(envFiles ...string) (Config, error) {
+	if err := godotenv.Load(envFiles...); err != nil {
+		return Config{}, fmt.Errorf("load env file: %w", err)
+	}
+
 	cfg := Config{
 		DatabaseURL:   strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		JWTSecret:     strings.TrimSpace(os.Getenv("JWT_SECRET")),
