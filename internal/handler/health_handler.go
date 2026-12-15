@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"plain/api/internal/model"
 )
 
 const healthPingTimeout = 3 * time.Second
@@ -56,10 +58,8 @@ func (h *HealthHandler) respondUnavailable(c *gin.Context, reason string) {
 		h.logger.ErrorContext(c.Request.Context(), "health check database ping failed", slog.String("error", reason))
 	}
 
-	c.JSON(http.StatusServiceUnavailable, gin.H{
-		"error": gin.H{
-			"code":    "internal_error",
-			"message": "Koneksi database tidak tersedia",
-		},
-	})
+	c.JSON(http.StatusServiceUnavailable, model.NewErrorResponse(
+		model.ErrCodeInternal,
+		"Koneksi database tidak tersedia",
+	))
 }
