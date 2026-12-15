@@ -15,6 +15,7 @@ import (
 
 	"plain/api/internal/config"
 	"plain/api/internal/handler"
+	"plain/api/internal/middleware"
 )
 
 const (
@@ -56,7 +57,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	router := newRouter(pool, logger)
+	router := newRouter(pool, cfg, logger)
 	srv := &http.Server{
 		Addr:              cfg.Addr(),
 		Handler:           router,
@@ -91,9 +92,14 @@ func run(logger *slog.Logger) error {
 	}
 }
 
-func newRouter(pool handler.DBPinger, logger *slog.Logger) *gin.Engine {
+func newRouter(pool handler.DBPinger, cfg config.Config, logger *slog.Logger) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery())
+	r.Use(
+		middleware.RequestID(),
+		middleware.Logger(logger),
+		middleware.Recovery(logger),
+		middleware.CORS(cfg.AllowedOrigin),
+	)
 
 	healthHandler := handler.NewHealthHandler(pool, logger)
 	v1 := r.Group("/api/v1")
