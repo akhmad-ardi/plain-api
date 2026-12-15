@@ -12,18 +12,23 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"plain/api/internal/config"
 	"plain/api/internal/handler"
 	"plain/api/internal/middleware"
+	"plain/api/internal/repository"
+	"plain/api/internal/service"
 )
 
 const (
-	readHeaderTimeout = 5 * time.Second
-	readTimeout       = 10 * time.Second
-	writeTimeout      = 15 * time.Second
-	idleTimeout       = 60 * time.Second
-	shutdownTimeout   = 10 * time.Second
+	readHeaderTimeout  = 5 * time.Second
+	readTimeout        = 10 * time.Second
+	writeTimeout       = 15 * time.Second
+	idleTimeout        = 60 * time.Second
+	shutdownTimeout    = 10 * time.Second
+	loginRateLimitMax  = 10
+	loginRateLimitWin  = time.Minute
 )
 
 func main() {
@@ -92,7 +97,7 @@ func run(logger *slog.Logger) error {
 	}
 }
 
-func newRouter(pool handler.DBPinger, cfg config.Config, logger *slog.Logger) *gin.Engine {
+func newRouter(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine {
 	r := gin.New()
 	r.Use(
 		middleware.RequestID(),
@@ -101,9 +106,25 @@ func newRouter(pool handler.DBPinger, cfg config.Config, logger *slog.Logger) *g
 		middleware.CORS(cfg.AllowedOrigin),
 	)
 
+	userRepo := repository.NewUserRepository(pool)
+	hasher := service.NewArgon2Hasher()
+	tokenManager := service.NewTokenManager(cfg.JWTSecret)
+	authService := service.NewAuthService(userRepo, hasher, tokenManager)
+
 	healthHandler := handler.NewHealthHandler(pool, logger)
+	authHandler := handler.NewAuthHandler(authService, logger, cfg.IsProduction())
+	loginLimiter := middleware.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
+
 	v1 := r.Group("/api/v1")
 	v1.GET("/healthz", healthHandler.Check)
+
+	auth := v1.Group("/auth")
+	{
+		auth.POST("/register", authHandler.Register)
+		auth.POST("/login", loginLimiter.Middleware(), authHandler.Login)
+		auth.POST("/refresh", authHandler.Refresh)
+		auth.POST("/logout", authHandler.Logout)
+	}
 
 	return r
 }
