@@ -12,23 +12,17 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"plain/api/internal/config"
-	"plain/api/internal/handler"
-	"plain/api/internal/middleware"
-	"plain/api/internal/repository"
-	"plain/api/internal/service"
+	"plain/api/internal/router"
 )
 
 const (
-	readHeaderTimeout  = 5 * time.Second
-	readTimeout        = 10 * time.Second
-	writeTimeout       = 15 * time.Second
-	idleTimeout        = 60 * time.Second
-	shutdownTimeout    = 10 * time.Second
-	loginRateLimitMax  = 10
-	loginRateLimitWin  = time.Minute
+	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 10 * time.Second
+	writeTimeout      = 15 * time.Second
+	idleTimeout       = 60 * time.Second
+	shutdownTimeout   = 10 * time.Second
 )
 
 func main() {
@@ -62,10 +56,10 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	router := newRouter(pool, cfg, logger)
+	r := router.New(pool, cfg, logger)
 	srv := &http.Server{
 		Addr:              cfg.Addr(),
-		Handler:           router,
+		Handler:           r,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
@@ -95,62 +89,4 @@ func run(logger *slog.Logger) error {
 		logger.Info("http server stopped cleanly")
 		return nil
 	}
-}
-
-func newRouter(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine {
-	r := gin.New()
-	r.Use(
-		middleware.RequestID(),
-		middleware.Logger(logger),
-		middleware.Recovery(logger),
-		middleware.CORS(cfg.AllowedOrigin),
-	)
-
-	userRepo := repository.NewUserRepository(pool)
-	projectRepo := repository.NewProjectRepository(pool)
-	taskRepo := repository.NewTaskRepository(pool)
-	hasher := service.NewArgon2Hasher()
-	tokenManager := service.NewTokenManager(cfg.JWTSecret)
-	authService := service.NewAuthService(userRepo, hasher, tokenManager)
-	projectService := service.NewProjectService(projectRepo)
-	taskService := service.NewTaskService(taskRepo)
-
-	healthHandler := handler.NewHealthHandler(pool, logger)
-	authHandler := handler.NewAuthHandler(authService, logger, cfg.IsProduction())
-	projectHandler := handler.NewProjectHandler(projectService, logger)
-	taskHandler := handler.NewTaskHandler(taskService, logger)
-	loginLimiter := middleware.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
-
-	v1 := r.Group("/api/v1")
-	v1.GET("/healthz", healthHandler.Check)
-
-	auth := v1.Group("/auth")
-	{
-		auth.POST("/register", authHandler.Register)
-		auth.POST("/login", loginLimiter.Middleware(), authHandler.Login)
-		auth.POST("/refresh", authHandler.Refresh)
-		auth.POST("/logout", authHandler.Logout)
-	}
-
-	protected := v1.Group("", middleware.JWTAuth(cfg.JWTSecret))
-	{
-		projects := protected.Group("/projects")
-		{
-			projects.GET("", projectHandler.List)
-			projects.POST("", projectHandler.Create)
-			projects.PATCH("/:id", projectHandler.Update)
-			projects.DELETE("/:id", projectHandler.Delete)
-			projects.GET("/:id/tasks", taskHandler.ListByProject)
-			projects.POST("/:id/tasks", taskHandler.Create)
-		}
-
-		tasks := protected.Group("/tasks")
-		{
-			tasks.PATCH("/:id", taskHandler.Update)
-			tasks.POST("/:id/move", taskHandler.Move)
-			tasks.DELETE("/:id", taskHandler.Delete)
-		}
-	}
-
-	return r
 }

@@ -13,5 +13,6 @@ dist/
 *.log
 coverage.txt
 *_test.go
+**/test/
 .vscode/
 .idea/
