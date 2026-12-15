@@ -22,3 +22,12 @@ func writeError(c *gin.Context, logger *slog.Logger, err error) {
 	}
 	c.JSON(status, payload)
 }
+
+func requireAuthenticatedUserID(c *gin.Context, logger *slog.Logger) (string, bool) {
+	userID, ok := middleware.UserIDFromContext(c.Request.Context())
+	if !ok {
+		writeError(c, logger, model.NewUnauthorizedError("Sesi tidak valid. Silakan masuk kembali."))
+		return "", false
+	}
+	return userID, true
+}
