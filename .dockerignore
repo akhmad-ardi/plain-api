@@ -1,0 +1,17 @@
+.git
+.gitignore
+.air.toml
+.env
+.env.*
+.env.example
+README.md
+tmp/
+bin/
+dist/
+*.out
+*.test
+*.log
+coverage.txt
+*_test.go
+.vscode/
+.idea/
