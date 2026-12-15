@@ -1,4 +1,4 @@
-package main
+package api_test
 
 import (
 	"bytes"
@@ -24,6 +24,7 @@ import (
 	"plain/api/internal/handler"
 	"plain/api/internal/middleware"
 	"plain/api/internal/model"
+	"plain/api/internal/router"
 )
 
 type apiSessionPayload struct {
@@ -59,7 +60,7 @@ func setupE2EServer(t *testing.T) *httptest.Server {
 	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
 	require.NoError(t, err)
 
-	migrationsDir, err := filepath.Abs(filepath.Join("..", "..", "migrations"))
+	migrationsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "migrations"))
 	require.NoError(t, err)
 
 	pgx5URL := "pgx5://" + strings.TrimPrefix(connStr, "postgres://")
@@ -85,7 +86,7 @@ func setupE2EServer(t *testing.T) *httptest.Server {
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 
-	srv := httptest.NewServer(newRouter(pool, cfg, logger))
+	srv := httptest.NewServer(router.New(pool, cfg, logger))
 	t.Cleanup(srv.Close)
 	return srv
 }

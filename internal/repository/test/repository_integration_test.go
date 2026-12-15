@@ -47,7 +47,7 @@ func setupPostgresPool(t *testing.T) *pgxpool.Pool {
 	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
 	require.NoError(t, err)
 
-	migrationsDir, err := filepath.Abs(filepath.Join("..", "..", "migrations"))
+	migrationsDir, err := filepath.Abs(filepath.Join("..", "..", "..", "migrations"))
 	require.NoError(t, err)
 
 	pgx5URL := "pgx5://" + strings.TrimPrefix(connStr, "postgres://")
