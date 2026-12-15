@@ -263,4 +263,29 @@ func TestAuthService_RefreshAndLogout(t *testing.T) {
 		require.NoError(t, svc.Logout(context.Background(), raw))
 		repo.AssertExpectations(t)
 	})
+
+	t.Run("database failures return safe 500", func(t *testing.T) {
+		repo := &mockAuthRepo{}
+		svc := newTestAuthService(repo, stubHasher{ok: true}, now)
+		dbErr := errors.New("dial tcp 10.0.0.1:5432: i/o timeout")
+
+		repo.On("FindUserByEmail", mock.Anything, "ardi@plain.app").Return(model.User{}, dbErr).Once()
+		_, err := svc.Login(context.Background(), "ardi@plain.app", "pass")
+		require.ErrorIs(t, err, model.ErrInternal)
+
+		repo.On("FindUserByEmail", mock.Anything, "ardi@plain.app").Return(user, nil).Once()
+		repo.On("CreateRefreshToken", mock.Anything, user.ID, mock.Anything, mock.Anything).Return(dbErr).Once()
+		_, err = svc.Login(context.Background(), "ardi@plain.app", "pass")
+		require.ErrorIs(t, err, model.ErrInternal)
+
+		repo.On("RotateRefreshToken", mock.Anything, mock.Anything, mock.Anything, mock.Anything, now).
+			Return(model.User{}, dbErr).Once()
+		_, err = svc.Refresh(context.Background(), "some-token")
+		require.ErrorIs(t, err, model.ErrInternal)
+
+		repo.On("RevokeRefreshToken", mock.Anything, mock.Anything).Return(dbErr).Once()
+		err = svc.Logout(context.Background(), "some-token")
+		require.ErrorIs(t, err, model.ErrInternal)
+		repo.AssertExpectations(t)
+	})
 }

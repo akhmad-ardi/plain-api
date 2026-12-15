@@ -159,4 +159,23 @@ func TestProjectService_RenameAndDelete(t *testing.T) {
 		require.ErrorIs(t, err, model.ErrNotFound)
 		repo.AssertExpectations(t)
 	})
+
+	t.Run("database failures return safe 500", func(t *testing.T) {
+		repo := &mockProjectRepo{}
+		svc := service.NewProjectService(repo)
+		dbErr := errors.New("pq: deadlock detected")
+
+		repo.On("Create", mock.Anything, ownerID, "Proyek").Return(model.Project{}, dbErr).Once()
+		_, err := svc.Create(context.Background(), ownerID, "Proyek")
+		require.ErrorIs(t, err, model.ErrInternal)
+
+		repo.On("UpdateName", mock.Anything, projectID, ownerID, "Proyek").Return(model.Project{}, dbErr).Once()
+		_, err = svc.Rename(context.Background(), projectID, ownerID, "Proyek")
+		require.ErrorIs(t, err, model.ErrInternal)
+
+		repo.On("Delete", mock.Anything, projectID, ownerID).Return(dbErr).Once()
+		err = svc.Delete(context.Background(), projectID, ownerID)
+		require.ErrorIs(t, err, model.ErrInternal)
+		repo.AssertExpectations(t)
+	})
 }

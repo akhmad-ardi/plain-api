@@ -96,47 +96,33 @@ func computeCandidatePosition(
 
 	case afterIdx == -1 && beforeIdx != -1:
 		beforePos := others[beforeIdx].Position
+		if beforeIdx > 0 {
+			return midpointOrRebalance(others[beforeIdx-1].Position, beforePos, beforeIdx)
+		}
 		candidate = beforePos / 2.0
 		if beforePos <= 0 || candidate < PositionEpsilon || candidate >= beforePos {
-			return 0, beforeIdx, true
-		}
-		if beforeIdx > 0 {
-			prevPos := others[beforeIdx-1].Position
-			if math.Abs(beforePos-prevPos) < PositionEpsilon || candidate <= prevPos {
-				return 0, beforeIdx, true
-			}
-			mid := (prevPos + beforePos) / 2.0
-			if mid <= prevPos || mid >= beforePos {
-				return 0, beforeIdx, true
-			}
-			return mid, beforeIdx, false
+			return 0, 0, true
 		}
 		return candidate, 0, false
 
 	case afterIdx != -1 && beforeIdx == -1:
 		afterPos := others[afterIdx].Position
 		if afterIdx < len(others)-1 {
-			nextPos := others[afterIdx+1].Position
-			if math.Abs(nextPos-afterPos) < PositionEpsilon {
-				return 0, afterIdx + 1, true
-			}
-			mid := (afterPos + nextPos) / 2.0
-			if mid <= afterPos || mid >= nextPos {
-				return 0, afterIdx + 1, true
-			}
-			return mid, afterIdx + 1, false
+			return midpointOrRebalance(afterPos, others[afterIdx+1].Position, afterIdx+1)
 		}
 		return afterPos + PositionStep, len(others), false
 
 	default:
-		afterPos := others[afterIdx].Position
-		beforePos := others[beforeIdx].Position
-		candidate = (afterPos + beforePos) / 2.0
-		if math.Abs(beforePos-afterPos) < PositionEpsilon || candidate <= afterPos || candidate >= beforePos {
-			return 0, afterIdx + 1, true
-		}
-		return candidate, afterIdx + 1, false
+		return midpointOrRebalance(others[afterIdx].Position, others[beforeIdx].Position, afterIdx+1)
 	}
+}
+
+func midpointOrRebalance(leftPos, rightPos float64, insertIdx int) (float64, int, bool) {
+	mid := (leftPos + rightPos) / 2.0
+	if math.Abs(rightPos-leftPos) < PositionEpsilon || mid <= leftPos || mid >= rightPos {
+		return 0, insertIdx, true
+	}
+	return mid, insertIdx, false
 }
 
 func buildRebalancePlan(others []model.Task, movingTaskID string, insertIdx int) model.MovePlan {
