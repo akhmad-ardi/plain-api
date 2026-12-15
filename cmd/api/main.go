@@ -108,14 +108,17 @@ func newRouter(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.
 
 	userRepo := repository.NewUserRepository(pool)
 	projectRepo := repository.NewProjectRepository(pool)
+	taskRepo := repository.NewTaskRepository(pool)
 	hasher := service.NewArgon2Hasher()
 	tokenManager := service.NewTokenManager(cfg.JWTSecret)
 	authService := service.NewAuthService(userRepo, hasher, tokenManager)
 	projectService := service.NewProjectService(projectRepo)
+	taskService := service.NewTaskService(taskRepo)
 
 	healthHandler := handler.NewHealthHandler(pool, logger)
 	authHandler := handler.NewAuthHandler(authService, logger, cfg.IsProduction())
 	projectHandler := handler.NewProjectHandler(projectService, logger)
+	taskHandler := handler.NewTaskHandler(taskService, logger)
 	loginLimiter := middleware.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
 
 	v1 := r.Group("/api/v1")
@@ -137,6 +140,14 @@ func newRouter(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.
 			projects.POST("", projectHandler.Create)
 			projects.PATCH("/:id", projectHandler.Update)
 			projects.DELETE("/:id", projectHandler.Delete)
+			projects.GET("/:id/tasks", taskHandler.ListByProject)
+			projects.POST("/:id/tasks", taskHandler.Create)
+		}
+
+		tasks := protected.Group("/tasks")
+		{
+			tasks.PATCH("/:id", taskHandler.Update)
+			tasks.DELETE("/:id", taskHandler.Delete)
 		}
 	}
 
