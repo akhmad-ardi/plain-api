@@ -56,6 +56,15 @@ func (m *mockTaskService) Delete(ctx context.Context, taskID, ownerID string) er
 	return args.Error(0)
 }
 
+func (m *mockTaskService) Move(
+	ctx context.Context,
+	taskID, ownerID string,
+	input service.MoveTaskInput,
+) (service.MoveTaskResult, error) {
+	args := m.Called(ctx, taskID, ownerID, input)
+	return args.Get(0).(service.MoveTaskResult), args.Error(1)
+}
+
 func setupTaskRouter(svc handler.TaskService, userID string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -73,6 +82,7 @@ func setupTaskRouter(svc handler.TaskService, userID string) *gin.Engine {
 		v1.GET("/projects/:id/tasks", h.ListByProject)
 		v1.POST("/projects/:id/tasks", h.Create)
 		v1.PATCH("/tasks/:id", h.Update)
+		v1.POST("/tasks/:id/move", h.Move)
 		v1.DELETE("/tasks/:id", h.Delete)
 	}
 	return r
@@ -201,5 +211,75 @@ func TestTaskHandler_CRUD(t *testing.T) {
 		recBad := httptest.NewRecorder()
 		r.ServeHTTP(recBad, reqBad)
 		require.Equal(t, http.StatusBadRequest, recBad.Code)
+	})
+}
+
+func TestTaskHandler_Move(t *testing.T) {
+	ownerID := "11111111-1111-4111-8111-111111111111"
+	projectID := "22222222-2222-4222-8222-222222222222"
+	taskID := "33333333-3333-4333-8333-333333333339"
+	afterID := "33333333-3333-4333-8333-333333333332"
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+
+	t.Run("POST /tasks/:id/move returns 200 OK with rebalanced flag", func(t *testing.T) {
+		svc := &mockTaskService{}
+		moved := model.Task{
+			ID:        taskID,
+			ProjectID: projectID,
+			Title:     "Kartu",
+			Status:    model.TaskStatusDoing,
+			Priority:  model.TaskPriorityHigh,
+			Position:  2048,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		svc.On("Move", mock.Anything, taskID, ownerID, service.MoveTaskInput{
+			Status:  model.TaskStatusDoing,
+			AfterID: &afterID,
+		}).Return(service.MoveTaskResult{Task: moved, Rebalanced: true}, nil).Once()
+
+		r := setupTaskRouter(svc, ownerID)
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v1/tasks/"+taskID+"/move",
+			bytes.NewBufferString(`{"status":"doing","after_id":"`+afterID+`","before_id":null}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		var body struct {
+			Task       model.Task `json:"task"`
+			Rebalanced bool       `json:"rebalanced"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Equal(t, moved, body.Task)
+		require.True(t, body.Rebalanced)
+		svc.AssertExpectations(t)
+	})
+
+	t.Run("returns 400 on bad JSON and 404 on foreign task", func(t *testing.T) {
+		svc := &mockTaskService{}
+		svc.On("Move", mock.Anything, taskID, ownerID, service.MoveTaskInput{Status: model.TaskStatusDone}).
+			Return(service.MoveTaskResult{}, model.NewNotFoundError("Tugas tidak ditemukan")).Once()
+
+		r := setupTaskRouter(svc, ownerID)
+		reqBad := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/"+taskID+"/move", bytes.NewBufferString(`{bad`))
+		reqBad.Header.Set("Content-Type", "application/json")
+		recBad := httptest.NewRecorder()
+		r.ServeHTTP(recBad, reqBad)
+		require.Equal(t, http.StatusBadRequest, recBad.Code)
+
+		req404 := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v1/tasks/"+taskID+"/move",
+			bytes.NewBufferString(`{"status":"done","after_id":null,"before_id":null}`),
+		)
+		req404.Header.Set("Content-Type", "application/json")
+		rec404 := httptest.NewRecorder()
+		r.ServeHTTP(rec404, req404)
+		require.Equal(t, http.StatusNotFound, rec404.Code)
+		svc.AssertExpectations(t)
 	})
 }

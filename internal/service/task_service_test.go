@@ -51,6 +51,16 @@ func (m *mockTaskRepo) Delete(ctx context.Context, taskID, ownerID string) error
 	return args.Error(0)
 }
 
+func (m *mockTaskRepo) MoveTask(
+	ctx context.Context,
+	taskID, ownerID string,
+	targetStatus model.TaskStatus,
+	planFn func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error),
+) (model.Task, bool, error) {
+	args := m.Called(ctx, taskID, ownerID, targetStatus, planFn)
+	return args.Get(0).(model.Task), args.Bool(1), args.Error(2)
+}
+
 func TestTaskService_ListByProject(t *testing.T) {
 	ownerID := "11111111-1111-4111-8111-111111111111"
 	projectID := "22222222-2222-4222-8222-222222222222"
@@ -226,5 +236,93 @@ func TestTaskService_UpdateAndDelete(t *testing.T) {
 		_, resp := model.MapError(err)
 		require.Equal(t, "Tugas tidak ditemukan", resp.Error.Message)
 		repo.AssertExpectations(t)
+	})
+}
+
+func TestTaskService_Move(t *testing.T) {
+	ownerID := "11111111-1111-4111-8111-111111111111"
+	taskID := "33333333-3333-4333-8333-333333333339"
+	afterID := "33333333-3333-4333-8333-333333333332"
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+
+	t.Run("success delegates to repository and returns result", func(t *testing.T) {
+		repo := &mockTaskRepo{}
+		svc := service.NewTaskService(repo)
+
+		moved := model.Task{
+			ID:        taskID,
+			Title:     "Kartu",
+			Status:    model.TaskStatusDoing,
+			Priority:  model.TaskPriorityHigh,
+			Position:  2048,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		repo.On("MoveTask", mock.Anything, taskID, ownerID, model.TaskStatusDoing, mock.Anything).
+			Run(func(args mock.Arguments) {
+				planFn := args.Get(4).(func(model.Task, []model.Task) (model.MovePlan, error))
+				plan, err := planFn(
+					model.Task{ID: taskID},
+					[]model.Task{{ID: afterID, Position: 1024}},
+				)
+				require.NoError(t, err)
+				require.False(t, plan.Rebalanced)
+				require.Equal(t, 2048.0, plan.NewPosition)
+			}).
+			Return(moved, false, nil).Once()
+
+		res, err := svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{
+			Status:  model.TaskStatusDoing,
+			AfterID: &afterID,
+		})
+		require.NoError(t, err)
+		require.Equal(t, moved, res.Task)
+		require.False(t, res.Rebalanced)
+		repo.AssertExpectations(t)
+	})
+
+	t.Run("rejects invalid status, neighbor IDs, self-reference, and anti-IDOR 404", func(t *testing.T) {
+		repo := &mockTaskRepo{}
+		svc := service.NewTaskService(repo)
+
+		_, err := svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{Status: "invalid"})
+		require.ErrorIs(t, err, model.ErrValidation)
+
+		badNeighbor := "not-a-uuid"
+		_, err = svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{
+			Status:  model.TaskStatusDoing,
+			AfterID: &badNeighbor,
+		})
+		require.ErrorIs(t, err, model.ErrValidation)
+
+		_, err = svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{
+			Status:   model.TaskStatusDoing,
+			BeforeID: &taskID,
+		})
+		require.ErrorIs(t, err, model.ErrValidation)
+
+		_, err = svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{
+			Status:   model.TaskStatusDoing,
+			AfterID:  &afterID,
+			BeforeID: &afterID,
+		})
+		require.ErrorIs(t, err, model.ErrValidation)
+
+		_, err = svc.Move(context.Background(), "bad-task-id", ownerID, service.MoveTaskInput{
+			Status: model.TaskStatusDoing,
+		})
+		require.ErrorIs(t, err, model.ErrNotFound)
+
+		repo.On("MoveTask", mock.Anything, taskID, ownerID, model.TaskStatusDone, mock.Anything).
+			Return(model.Task{}, false, model.ErrNotFound).Once()
+		_, err = svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{Status: model.TaskStatusDone})
+		require.ErrorIs(t, err, model.ErrNotFound)
+
+		repo.On("MoveTask", mock.Anything, taskID, ownerID, model.TaskStatusDone, mock.Anything).
+			Return(model.Task{}, false, errors.New("tx failed")).Once()
+		_, err = svc.Move(context.Background(), taskID, ownerID, service.MoveTaskInput{Status: model.TaskStatusDone})
+		require.ErrorIs(t, err, model.ErrInternal)
+		_, resp := model.MapError(err)
+		require.Equal(t, "Tugas gagal dipindah. Coba lagi.", resp.Error.Message)
 	})
 }

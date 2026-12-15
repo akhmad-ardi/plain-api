@@ -32,6 +32,25 @@ type TaskRepository interface {
 		priority *model.TaskPriority,
 	) (model.Task, error)
 	Delete(ctx context.Context, taskID, ownerID string) error
+	MoveTask(
+		ctx context.Context,
+		taskID, ownerID string,
+		targetStatus model.TaskStatus,
+		planFn func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error),
+	) (model.Task, bool, error)
+}
+
+// MoveTaskInput carries the target column and neighbor IDs for moving a task.
+type MoveTaskInput struct {
+	Status   model.TaskStatus
+	AfterID  *string
+	BeforeID *string
+}
+
+// MoveTaskResult captures the moved task and whether a column rebalance occurred.
+type MoveTaskResult struct {
+	Task       model.Task
+	Rebalanced bool
 }
 
 // CreateTaskInput carries the fields accepted when creating a task.
@@ -188,6 +207,78 @@ func (s *TaskService) Delete(ctx context.Context, taskID, ownerID string) error 
 	}
 
 	return nil
+}
+
+// Move relocates a task across columns or within a column, computing its fractional position transactionally.
+func (s *TaskService) Move(
+	ctx context.Context,
+	taskID, ownerID string,
+	input MoveTaskInput,
+) (MoveTaskResult, error) {
+	if _, err := uuid.Parse(ownerID); err != nil {
+		return MoveTaskResult{}, model.NewUnauthorizedError("Sesi tidak valid. Silakan masuk kembali.")
+	}
+
+	if !input.Status.IsValid() {
+		return MoveTaskResult{}, model.NewValidationError("Status tugas tidak valid")
+	}
+
+	parsedTaskID, err := uuid.Parse(taskID)
+	if err != nil {
+		return MoveTaskResult{}, model.NewNotFoundError(taskNotFoundMessage)
+	}
+	canonicalTaskID := parsedTaskID.String()
+
+	afterID, err := parseNeighborUUID(input.AfterID, canonicalTaskID)
+	if err != nil {
+		return MoveTaskResult{}, err
+	}
+	beforeID, err := parseNeighborUUID(input.BeforeID, canonicalTaskID)
+	if err != nil {
+		return MoveTaskResult{}, err
+	}
+	if afterID != nil && beforeID != nil && *afterID == *beforeID {
+		return MoveTaskResult{}, model.NewValidationError(invalidMoveMsg)
+	}
+
+	task, rebalanced, err := s.repo.MoveTask(
+		ctx,
+		canonicalTaskID,
+		ownerID,
+		input.Status,
+		func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error) {
+			return CalculateMovePosition(columnTasks, moving.ID, afterID, beforeID)
+		},
+	)
+	if err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			return MoveTaskResult{}, model.NewNotFoundError(taskNotFoundMessage)
+		}
+		if errors.Is(err, model.ErrValidation) {
+			return MoveTaskResult{}, err
+		}
+		return MoveTaskResult{}, model.NewInternalError("Tugas gagal dipindah. Coba lagi.", err)
+	}
+
+	return MoveTaskResult{
+		Task:       task,
+		Rebalanced: rebalanced,
+	}, nil
+}
+
+func parseNeighborUUID(raw *string, movingTaskID string) (*string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	parsed, err := uuid.Parse(strings.TrimSpace(*raw))
+	if err != nil {
+		return nil, model.NewValidationError(invalidMoveMsg)
+	}
+	val := parsed.String()
+	if val == movingTaskID {
+		return nil, model.NewValidationError(invalidMoveMsg)
+	}
+	return &val, nil
 }
 
 func validateTaskTitle(raw string) (string, error) {

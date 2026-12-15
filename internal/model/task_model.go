@@ -51,3 +51,16 @@ type Task struct {
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedAt time.Time    `json:"updated_at"`
 }
+
+// PositionUpdate describes a single task position assignment produced during column rebalance.
+type PositionUpdate struct {
+	TaskID   string
+	Position float64
+}
+
+// MovePlan captures the computed position or full-column rebalance plan for moving a task.
+type MovePlan struct {
+	NewPosition float64
+	Rebalanced  bool
+	Updates     []PositionUpdate
+}

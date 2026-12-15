@@ -147,6 +147,7 @@ func newRouter(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.
 		tasks := protected.Group("/tasks")
 		{
 			tasks.PATCH("/:id", taskHandler.Update)
+			tasks.POST("/:id/move", taskHandler.Move)
 			tasks.DELETE("/:id", taskHandler.Delete)
 		}
 	}

@@ -17,6 +17,7 @@ type TaskService interface {
 	Create(ctx context.Context, projectID, ownerID string, input service.CreateTaskInput) (model.Task, error)
 	Update(ctx context.Context, taskID, ownerID string, input service.UpdateTaskInput) (model.Task, error)
 	Delete(ctx context.Context, taskID, ownerID string) error
+	Move(ctx context.Context, taskID, ownerID string, input service.MoveTaskInput) (service.MoveTaskResult, error)
 }
 
 // TaskHandler serves /api/v1/projects/:id/tasks and /api/v1/tasks/* endpoints.
@@ -42,6 +43,12 @@ type createTaskRequest struct {
 type updateTaskRequest struct {
 	Title    *string             `json:"title"`
 	Priority *model.TaskPriority `json:"priority"`
+}
+
+type moveTaskRequest struct {
+	Status   model.TaskStatus `json:"status"`
+	AfterID  *string          `json:"after_id"`
+	BeforeID *string          `json:"before_id"`
 }
 
 // ListByProject handles GET /api/v1/projects/:id/tasks.
@@ -124,4 +131,33 @@ func (h *TaskHandler) Delete(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+// Move handles POST /api/v1/tasks/:id/move.
+func (h *TaskHandler) Move(c *gin.Context) {
+	ownerID, ok := requireAuthenticatedUserID(c, h.logger)
+	if !ok {
+		return
+	}
+
+	var req moveTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		writeError(c, h.logger, model.NewValidationError("Format permintaan tidak valid"))
+		return
+	}
+
+	res, err := h.svc.Move(c.Request.Context(), c.Param("id"), ownerID, service.MoveTaskInput{
+		Status:   req.Status,
+		AfterID:  req.AfterID,
+		BeforeID: req.BeforeID,
+	})
+	if err != nil {
+		writeError(c, h.logger, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"task":       res.Task,
+		"rebalanced": res.Rebalanced,
+	})
 }

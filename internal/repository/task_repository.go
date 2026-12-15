@@ -218,3 +218,149 @@ func (r *TaskRepository) Delete(ctx context.Context, taskID, ownerID string) err
 	}
 	return nil
 }
+
+// MoveTask atomically locks the project, fetches the destination column, invokes planFn,
+// and persists either the single-row position update or the full-column rebalance.
+func (r *TaskRepository) MoveTask(
+	ctx context.Context,
+	taskID, ownerID string,
+	targetStatus model.TaskStatus,
+	planFn func(moving model.Task, columnTasks []model.Task) (model.MovePlan, error),
+) (model.Task, bool, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("begin move task tx: %w", err)
+	}
+	defer rollbackQuietly(ctx, tx)
+
+	var moving model.Task
+	err = tx.QueryRow(
+		ctx,
+		`SELECT t.id, t.project_id, t.title, t.status::text, t.priority::text, t.position, t.created_at, t.updated_at
+		 FROM tasks AS t
+		 JOIN projects AS p ON p.id = t.project_id
+		 WHERE t.id = $1 AND p.owner_id = $2
+		 FOR UPDATE OF p`,
+		taskID,
+		ownerID,
+	).Scan(
+		&moving.ID,
+		&moving.ProjectID,
+		&moving.Title,
+		&moving.Status,
+		&moving.Priority,
+		&moving.Position,
+		&moving.CreatedAt,
+		&moving.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Task{}, false, model.ErrNotFound
+		}
+		return model.Task{}, false, fmt.Errorf("lock task for move: %w", err)
+	}
+
+	columnTasks, err := listColumnTasksTx(ctx, tx, moving.ProjectID, targetStatus)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+
+	plan, err := planFn(moving, columnTasks)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+
+	if plan.Rebalanced {
+		for _, upd := range plan.Updates {
+			if upd.TaskID == taskID {
+				continue
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE tasks SET position = $2 WHERE id = $1 AND project_id = $3`,
+				upd.TaskID,
+				upd.Position,
+				moving.ProjectID,
+			); err != nil {
+				return model.Task{}, false, fmt.Errorf("rebalance sibling task: %w", err)
+			}
+		}
+	}
+
+	var updated model.Task
+	err = tx.QueryRow(
+		ctx,
+		`UPDATE tasks
+		 SET status = $2::task_status,
+		     position = $3,
+		     updated_at = now()
+		 WHERE id = $1
+		 RETURNING id, project_id, title, status::text, priority::text, position, created_at, updated_at`,
+		taskID,
+		string(targetStatus),
+		plan.NewPosition,
+	).Scan(
+		&updated.ID,
+		&updated.ProjectID,
+		&updated.Title,
+		&updated.Status,
+		&updated.Priority,
+		&updated.Position,
+		&updated.CreatedAt,
+		&updated.UpdatedAt,
+	)
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("update moved task: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.Task{}, false, fmt.Errorf("commit move task tx: %w", err)
+	}
+
+	return updated, plan.Rebalanced, nil
+}
+
+func listColumnTasksTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	projectID string,
+	status model.TaskStatus,
+) ([]model.Task, error) {
+	rows, err := tx.Query(
+		ctx,
+		`SELECT id, project_id, title, status::text, priority::text, position, created_at, updated_at
+		 FROM tasks
+		 WHERE project_id = $1 AND status = $2::task_status
+		 ORDER BY position ASC`,
+		projectID,
+		string(status),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list destination column tasks: %w", err)
+	}
+	defer rows.Close()
+
+	tasks := make([]model.Task, 0)
+	for rows.Next() {
+		var t model.Task
+		if err := rows.Scan(
+			&t.ID,
+			&t.ProjectID,
+			&t.Title,
+			&t.Status,
+			&t.Priority,
+			&t.Position,
+			&t.CreatedAt,
+			&t.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan destination column task: %w", err)
+		}
+		tasks = append(tasks, t)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate destination column tasks: %w", err)
+	}
+
+	return tasks, nil
+}
