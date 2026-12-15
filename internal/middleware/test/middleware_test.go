@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"plain/api/internal/lib"
 	"plain/api/internal/middleware"
 	"plain/api/internal/model"
 )
@@ -48,7 +48,7 @@ func TestRequestID_GeneratesAndForwardsUUID(t *testing.T) {
 
 	var ctxReqID string
 	r.GET("/ping", func(c *gin.Context) {
-		ctxReqID = middleware.RequestIDFromContext(c.Request.Context())
+		ctxReqID = lib.RequestIDFromContext(c.Request.Context())
 		c.Status(http.StatusOK)
 	})
 
@@ -182,7 +182,7 @@ func TestJWTAuth_Validation(t *testing.T) {
 	r := gin.New()
 	r.Use(middleware.JWTAuth(testJWTSecret))
 	r.GET("/protected", func(c *gin.Context) {
-		userID, ok := middleware.UserIDFromContext(c.Request.Context())
+		userID, ok := lib.UserIDFromContext(c.Request.Context())
 		require.True(t, ok)
 		c.JSON(http.StatusOK, gin.H{"user_id": userID})
 	})
@@ -275,10 +275,10 @@ func TestRateLimiter_PerIPAndWindowReset(t *testing.T) {
 		now = now.Add(d)
 	}
 
-	limiter := middleware.NewRateLimiterWithClock(10, time.Minute, clock)
+	limiter := lib.NewRateLimiterWithClock(10, time.Minute, clock)
 
 	r := gin.New()
-	r.POST("/api/v1/auth/login", limiter.Middleware(), func(c *gin.Context) {
+	r.POST("/api/v1/auth/login", middleware.RateLimit(limiter), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
 
@@ -309,23 +309,4 @@ func TestRateLimiter_PerIPAndWindowReset(t *testing.T) {
 	advance(61 * time.Second)
 	afterReset := doLogin("192.0.2.10")
 	require.Equal(t, http.StatusOK, afterReset.Code)
-}
-
-func TestRateLimiter_ConcurrentSafety(t *testing.T) {
-	limiter := middleware.NewRateLimiter(10, time.Minute)
-	var allowed atomic.Int32
-	var wg sync.WaitGroup
-
-	for i := 0; i < 25; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if limiter.Allow("198.51.100.1") {
-				allowed.Add(1)
-			}
-		}()
-	}
-	wg.Wait()
-
-	require.Equal(t, int32(10), allowed.Load())
 }

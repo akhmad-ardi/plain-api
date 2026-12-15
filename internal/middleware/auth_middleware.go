@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"context"
 	"net/http"
 	"strings"
 
@@ -12,25 +11,6 @@ import (
 )
 
 const unauthorizedSessionMessage = "Sesi tidak valid. Silakan masuk kembali."
-
-type userIDContextKey struct{}
-
-// WithUserID returns a derived context carrying the authenticated user ID.
-func WithUserID(ctx context.Context, userID string) context.Context {
-	return context.WithValue(ctx, userIDContextKey{}, userID)
-}
-
-// UserIDFromContext extracts the authenticated user ID stored in ctx.
-func UserIDFromContext(ctx context.Context) (string, bool) {
-	if ctx == nil {
-		return "", false
-	}
-	userID, ok := ctx.Value(userIDContextKey{}).(string)
-	if !ok || userID == "" {
-		return "", false
-	}
-	return userID, true
-}
 
 // JWTAuth validates the HS256 Bearer access token and injects the authenticated user ID into the request context.
 func JWTAuth(jwtSecret string) gin.HandlerFunc {
@@ -49,7 +29,7 @@ func JWTAuth(jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
-		c.Request = c.Request.WithContext(WithUserID(c.Request.Context(), userID))
+		c.Request = c.Request.WithContext(lib.WithUserID(c.Request.Context(), userID))
 		c.Next()
 	}
 }

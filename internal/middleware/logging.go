@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"plain/api/internal/lib"
 )
 
 // Logger writes structured JSON access logs per HTTP request without recording sensitive payloads or auth headers.
@@ -37,7 +39,7 @@ func Logger(logger *slog.Logger) gin.HandlerFunc {
 			c.Request.Context(),
 			level,
 			"http request",
-			slog.String("request_id", RequestIDFromContext(c.Request.Context())),
+			slog.String("request_id", lib.RequestIDFromContext(c.Request.Context())),
 			slog.String("method", c.Request.Method),
 			slog.String("path", path),
 			slog.Int("status", status),

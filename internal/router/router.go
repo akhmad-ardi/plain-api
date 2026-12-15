@@ -43,7 +43,7 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	authHandler := handler.NewAuthHandler(authService, logger, cfg.IsProduction())
 	projectHandler := handler.NewProjectHandler(projectService, logger)
 	taskHandler := handler.NewTaskHandler(taskService, logger)
-	loginLimiter := middleware.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
+	loginLimiter := lib.NewRateLimiter(loginRateLimitMax, loginRateLimitWin)
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/healthz", healthHandler.Check)
@@ -51,7 +51,7 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) *gin.Engine
 	auth := v1.Group("/auth")
 	{
 		auth.POST("/register", authHandler.Register)
-		auth.POST("/login", loginLimiter.Middleware(), authHandler.Login)
+		auth.POST("/login", middleware.RateLimit(loginLimiter), authHandler.Login)
 		auth.POST("/refresh", authHandler.Refresh)
 		auth.POST("/logout", authHandler.Logout)
 	}
