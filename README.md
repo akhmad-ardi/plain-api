@@ -42,7 +42,7 @@ api/
 
 ## Konfigurasi Environment
 
-Aplikasi memuat environment variable **secara ketat dari file `.env`** melalui `godotenv.Load()` pada saat startup (baik di lokal maupun di dalam container). Salin template terlebih dahulu:
+Aplikasi membaca environment variable dari OS environment serta memuat file `.env` secara otomatis melalui `godotenv.Load()` bila file tersebut tersedia (jika `.env` tidak ditemukan, seperti di Railway/container produksi, aplikasi tetap berjalan menggunakan environment variable dari platform). Untuk pengembangan lokal, salin template terlebih dahulu:
 
 ```bash
 cp .env.example .env
@@ -147,8 +147,8 @@ Build image multi-stage (berjalan sebagai user non-root `10001:10001`):
 docker build -t plain-api:local .
 ```
 
-Jalankan container dengan menyediakan file `.env` ke direktori kerja `/app/.env`:
+Jalankan container dengan menyuntikkan environment variable secara langsung (seperti di Railway/Docker) atau lewat `--env-file`:
 
 ```bash
-docker run --rm -p 8080:8080 --env-file .env -v "$(pwd)/.env:/app/.env:ro" plain-api:local
+docker run --rm -p 8080:8080 --env-file .env plain-api:local
 ```

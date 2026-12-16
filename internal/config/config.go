@@ -28,9 +28,9 @@ type Config struct {
 	AppEnv        string
 }
 
-// Load reads .env files via godotenv into the process environment and validates configuration.
+// Load loads optional .env files via godotenv (ignoring missing files) and validates configuration from OS environment variables.
 func Load(envFiles ...string) (Config, error) {
-	if err := godotenv.Load(envFiles...); err != nil {
+	if err := godotenv.Load(envFiles...); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Config{}, fmt.Errorf("load env file: %w", err)
 	}
 

@@ -96,13 +96,32 @@ func TestLoad_ExplicitEnvFile(t *testing.T) {
 	require.True(t, cfg.IsProduction())
 }
 
-func TestLoad_MissingDotEnvReturnsError(t *testing.T) {
-	clearConfigEnv(t)
-	t.Chdir(t.TempDir())
+func TestLoad_MissingDotEnvFallsBackToOSEnv(t *testing.T) {
+	t.Run("loads from OS environment when .env is absent", func(t *testing.T) {
+		clearConfigEnv(t)
+		t.Chdir(t.TempDir())
+		t.Setenv("DATABASE_URL", "postgres://plain:plain@railway:5432/plain?sslmode=require")
+		t.Setenv("JWT_SECRET", validJWTSecret)
+		t.Setenv("ALLOWED_ORIGIN", "https://plain.app")
+		t.Setenv("PORT", "8080")
+		t.Setenv("APP_ENV", "production")
 
-	_, err := config.Load()
-	require.Error(t, err)
-	require.ErrorIs(t, err, os.ErrNotExist)
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		require.Equal(t, "postgres://plain:plain@railway:5432/plain?sslmode=require", cfg.DatabaseURL)
+		require.Equal(t, validJWTSecret, cfg.JWTSecret)
+		require.Equal(t, "https://plain.app", cfg.AllowedOrigin)
+		require.True(t, cfg.IsProduction())
+	})
+
+	t.Run("returns validation error when both .env and OS env are missing", func(t *testing.T) {
+		clearConfigEnv(t)
+		t.Chdir(t.TempDir())
+
+		_, err := config.Load()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "DATABASE_URL is required")
+	})
 }
 
 func TestLoad_MalformedDotEnvReturnsError(t *testing.T) {
